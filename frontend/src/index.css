@@ -1,0 +1,42 @@
+:root {
+  --bg: #121316;
+  --panel: #1a1c20;
+  --panel-raised: #212327;
+  --border: #2c2f35;
+  --text: #e8e9ec;
+  --text-dim: #9a9da4;
+  --accent: #ff4d3d;
+  --accent-dim: #7a2a22;
+  --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sans: -apple-system, "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+a { color: inherit; }
+
+input, textarea {
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--accent);
+  color: white;
+}

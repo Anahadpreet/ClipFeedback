@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Step 1 Test — Upload Flow</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 600px; margin: 60px auto; padding: 0 20px; }
+  h1 { font-size: 20px; }
+  button { padding: 10px 16px; cursor: pointer; margin-top: 10px; }
+  #log { background: #f4f4f4; padding: 12px; margin-top: 20px; font-size: 13px; white-space: pre-wrap; border-radius: 6px; }
+  video { width: 100%; margin-top: 20px; border-radius: 6px; }
+</style>
+</head>
+<body>
+  <h1>Step 1: Upload flow test</h1>
+  <p>Pick a video file. It uploads directly to R2 — this server never sees the bytes.</p>
+
+  <input type="file" id="fileInput" accept="video/*" />
+  <button id="uploadBtn">Upload</button>
+
+  <div id="log">Waiting...</div>
+  <video id="player" controls style="display:none"></video>
+
+  <script>
+    const API_BASE = "http://localhost:4000/api";
+    const log = (msg) => {
+      document.getElementById("log").textContent += "\n" + msg;
+    };
+
+    document.getElementById("uploadBtn").onclick = async () => {
+      const file = document.getElementById("fileInput").files[0];
+      if (!file) return alert("Pick a file first");
+
+      document.getElementById("log").textContent = "Starting...";
+
+      log("Requesting presigned URL...");
+      const presignRes = await fetch(`${API_BASE}/upload/presign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
+      });
+      const { videoId, uploadUrl } = await presignRes.json();
+      log(`Got videoId: ${videoId}`);
+
+      log("Uploading directly to R2 (bypassing our server)...");
+      await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      log("Upload to R2 complete.");
+
+      await fetch(`${API_BASE}/upload/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId, sizeBytes: file.size }),
+      });
+      log("Backend notified. Status set to 'uploaded'.");
+
+      const streamRes = await fetch(`${API_BASE}/videos/${videoId}/stream`);
+      const { streamUrl } = await streamRes.json();
+      log("Got streaming URL. Playing below (streamed, not downloaded).");
+
+      const player = document.getElementById("player");
+      player.src = streamUrl;
+      player.style.display = "block";
+    };
+  </script>
+</body>
+</html>
