@@ -69,11 +69,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="landing-footer">
-        <span>ClipFeedback</span>
-        <span className="footer-sub">Built as a portfolio project. Not a real production service.</span>
-      </footer>
-
       <style>{`
         .landing { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
 
