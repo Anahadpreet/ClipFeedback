@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-function formatTimecode(seconds) {
+export function formatTimecode(seconds) {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   const ms = Math.floor((seconds % 1) * 10);
@@ -78,4 +78,3 @@ export default function CommentInput({ currentTime, onSubmit }) {
   );
 }
 
-export { formatTimecode };

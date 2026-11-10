@@ -25,8 +25,8 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  signup: (email, password, name) =>
-    request("/signup", { method: "POST", body: JSON.stringify({ email, password, name }) }),
+  signup: (email, password, name, role) =>
+    request("/signup", { method: "POST", body: JSON.stringify({ email, password, name, role }) }),
   login: (email, password) =>
     request("/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   me: () => request("/me"),
@@ -47,6 +47,9 @@ export const api = {
       body: JSON.stringify({ videoId, sizeBytes, durationSeconds }),
     }),
   getStreamUrl: (videoId) => request(`/videos/${videoId}/stream`),
+  getVideoStatus: (videoId) => request(`/videos/${videoId}/status`),
+  setReviewStatus: (videoId, status) =>
+    request(`/videos/${videoId}/review-status`, { method: "POST", body: JSON.stringify({ status }) }),
 
   listComments: (videoId) => request(`/videos/${videoId}/comments`),
   addComment: (videoId, timestampSeconds, text) =>

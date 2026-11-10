@@ -13,7 +13,7 @@ export default function ProjectPage() {
   const [project, setProject] = useState(null);
   const [versions, setVersions] = useState([]);
   const [selectedVideoId, setSelectedVideoId] = useState(null);
-  const [streamUrl, setStreamUrl] = useState(null);
+  const [streamData, setStreamData] = useState(null);
   const [comments, setComments] = useState([]);
   const [currentTime, setCurrentTime] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -32,7 +32,7 @@ export default function ProjectPage() {
 
   useEffect(() => {
     if (!selectedVideoId) return;
-    api.getStreamUrl(selectedVideoId).then((r) => setStreamUrl(r.streamUrl));
+    api.getStreamUrl(selectedVideoId).then(setStreamData);
     api.listComments(selectedVideoId).then((r) => setComments(r.comments));
   }, [selectedVideoId]);
 
@@ -80,10 +80,13 @@ export default function ProjectPage() {
               ))}
             </div>
 
-            {streamUrl && (
+            {streamData && (
               <VideoPlayer
                 ref={videoRef}
-                streamUrl={streamUrl}
+                originalUrl={streamData.originalUrl}
+                proxyUrl={streamData.proxyUrl}
+                sprite={streamData.sprite}
+                waveform={streamData.waveform}
                 comments={comments}
                 onTimeUpdate={setCurrentTime}
               />

@@ -6,6 +6,7 @@ import projectRoutes from "./src/routes/project.routes.js";
 import commentRoutes from "./src/routes/comment.routes.js";
 import authRoutes from "./src/routes/auth.routes.js";
 import { requireAuth } from "./src/middleware/auth.middleware.js";
+import { startWorker } from "./src/services/processing.service.js";
 import "./src/config/db.js"; 
 
 dotenv.config();
@@ -28,6 +29,8 @@ app.get("/", (req, res) => {
 });
 
 const PORT = process.env.PORT || 4000;
+if (process.env.RUN_WORKER === "true") startWorker();
+
 app.listen(PORT, () => {
   console.log(`[server] Listening on http://localhost:${PORT}`);
 });
