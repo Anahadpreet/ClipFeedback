@@ -26,8 +26,8 @@ export function AuthProvider({ children }) {
     setUser(user);
   }
 
-  async function signup(email, password, name) {
-    const { user, token } = await api.signup(email, password, name);
+  async function signup(email, password, name, role) {
+    const { user, token } = await api.signup(email, password, name, role);
     setAuthToken(token);
     setUser(user);
   }

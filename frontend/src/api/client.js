@@ -1,4 +1,4 @@
-const BASE = "/api";
+const BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "");
 
 let authToken = localStorage.getItem("authToken") || null;
 
@@ -36,15 +36,15 @@ export const api = {
   listProjects: () => request("/projects"),
   getProjectByToken: (token) => request(`/projects/by-token/${token}`),
 
-  requestUploadUrl: (projectId, filename, contentType) =>
+  requestUploadUrl: (projectId, filename, contentType, fileSizeBytes) =>
     request("/upload/presign", {
       method: "POST",
-      body: JSON.stringify({ projectId, filename, contentType }),
+      body: JSON.stringify({ projectId, filename, contentType, fileSizeBytes }),
     }),
-  confirmUpload: (videoId, sizeBytes, durationSeconds) =>
+  confirmUpload: (videoId) =>
     request("/upload/complete", {
       method: "POST",
-      body: JSON.stringify({ videoId, sizeBytes, durationSeconds }),
+      body: JSON.stringify({ videoId }),
     }),
   getStreamUrl: (videoId) => request(`/videos/${videoId}/stream`),
   getVideoStatus: (videoId) => request(`/videos/${videoId}/status`),

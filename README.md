@@ -25,7 +25,7 @@ This app fixes that by keeping the video in one place and letting the feedback m
 
 **Database:** PostgreSQL, hosted on Supabase
 
-**File storage:** Supabase Storage, using an S3 compatible API for uploads and playback
+**File storage:** Cloudflare R2, using its S3-compatible API for uploads and playback
 
 **Auth:** Email and password accounts, sessions handled with JSON Web Tokens
 
@@ -41,8 +41,9 @@ ClipFeedback/
 │   │   ├── routes/        API endpoint definitions
 │   │   └── services/      password hashing, JWTs, and the presigned URL logic
 │   ├── sql/
-│   │   ├── schema.sql          run this first, sets up projects, videos, comments
-│   │   └── 002_add_users.sql   run this second, adds accounts and project ownership
+│   │   ├── schema.sql
+│   │   ├── 002_add_users.sql
+│   │   └── 003_add_review_workflow.sql
 │   └── server.js
 │
 └── frontend/
@@ -62,12 +63,12 @@ You will need a free Supabase project for the database and storage.
 cd backend
 cp .env.example .env
 ```
-Fill in your Supabase database connection string, storage credentials, and a random string for JWT_SECRET in `.env`. Then in the Supabase SQL editor, run `sql/schema.sql` followed by `sql/002_add_users.sql`. After that:
+Set `DATABASE_URL`, the R2 credentials, and a random `JWT_SECRET` of at least 32 characters in `.env`. Set `RUN_WORKER=true` for local video processing. In the database SQL editor, run `sql/schema.sql`, `sql/002_add_users.sql`, and `sql/003_add_review_workflow.sql`, in that order. Then:
 ```
 npm install
 npm run dev
 ```
-It should start on `http://localhost:4000` and print a message confirming the database connected.
+It should start on `http://localhost:4000` after a successful database connection. For production, also set `NODE_ENV=production` and `CORS_ORIGINS` to the exact frontend origin. Never commit `.env`.
 
 **Frontend**
 
@@ -78,12 +79,13 @@ npm install
 npm run dev
 ```
 This opens on `http://localhost:5173`. You should land on a landing page first. Sign up for an account, create a project, upload a short test video, and try leaving a comment while it plays.
+For a separate production API host, set `VITE_API_BASE_URL` in the frontend build environment to the API's `/api` URL; the default `/api` expects a same-origin reverse proxy.
 
 ## What is built and what is not
 
-Working right now: accounts and login, uploads, streaming playback, timestamped comments that can be marked done, and versioning between multiple uploads of the same project.
+Working right now: accounts and login, direct-to-R2 uploads, 720p proxy processing, streaming playback, timestamped comments that can be marked done, and versioning between multiple uploads of the same project. A signed-in user who opens a project's share link is added as a reviewer; treat that link as an invitation.
 
-Not built yet, and worth saying plainly if asked: there is no video transcoding, so the app streams whatever file format was uploaded rather than converting it for smoother playback. There is also no live sync between people viewing at the same time, so a new comment needs a page refresh to appear for someone else. Anyone with an account can currently view any project link they are given, there is no separate invite step limiting a project to specific people.
+Not built yet: comments do not update live for other viewers, and there is no email invitation, email verification, or password reset flow. Before a public launch, publish privacy/terms and decide how user data and uploaded media are retained and deleted.
 
 ## The main idea in one line
 

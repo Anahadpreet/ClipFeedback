@@ -1,7 +1,7 @@
 import React from "react";
 import { formatTimecode } from "./CommentInput.jsx";
 
-export default function CommentList({ comments, onJumpTo, onToggleResolved }) {
+export default function CommentList({ comments, onJumpTo, onToggleResolved, canResolve }) {
   if (comments.length === 0) {
     return <p className="empty-state">No comments yet — pause the video and leave the first note.</p>;
   }
@@ -10,18 +10,25 @@ export default function CommentList({ comments, onJumpTo, onToggleResolved }) {
     <ul className="comment-list">
       {comments.map((c) => (
         <li key={c.id} className={c.resolved ? "resolved" : ""}>
-          <button
-            className="resolve-toggle"
-            onClick={() => onToggleResolved(c.id, !c.resolved)}
-            title={c.resolved ? "Mark as not done" : "Mark as done"}
-          >
-            {c.resolved ? "✓" : ""}
-          </button>
+          {canResolve ? (
+            <button className="resolve-toggle" onClick={() => onToggleResolved(c.id, !c.resolved)}
+              title={c.resolved ? "Mark as not done" : "Mark as done"}>
+              {c.resolved ? "✓" : ""}
+            </button>
+          ) : (
+            c.resolved && <span className="done-label">✓</span>
+          )}
           <button className="timecode" onClick={() => onJumpTo(c.timestamp_seconds)}>
             {formatTimecode(c.timestamp_seconds)}
           </button>
-          <span className="text">{c.text}</span>
-          {c.resolved && <span className="done-label">Done</span>}
+          <span className="text">
+            {c.author_name && (
+              <em style={{ color: "var(--text-dim)" }}>
+                {c.author_name}{c.author_role === "editor" ? " (editor)" : ""}:{" "}
+              </em>
+            )}
+            {c.text}
+          </span>
         </li>
       ))}
 

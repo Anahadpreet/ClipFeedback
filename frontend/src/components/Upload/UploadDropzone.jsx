@@ -14,14 +14,13 @@ export default function UploadDropzone({ projectId, onUploaded }) {
       const { videoId, uploadUrl } = await api.requestUploadUrl(
         projectId,
         file.name,
-        file.type || "video/mp4"
+        file.type,
+        file.size
       );
 
       await uploadDirectToStorage(uploadUrl, file, setProgress);
 
-      const duration = await readVideoDuration(file);
-
-      await api.confirmUpload(videoId, file.size, duration);
+      await api.confirmUpload(videoId);
       setProgress(null);
       onUploaded?.();
     } catch (err) {
@@ -29,19 +28,6 @@ export default function UploadDropzone({ projectId, onUploaded }) {
       setError(err.message || "Upload failed");
       setProgress(null);
     }
-  }
-
-  function readVideoDuration(file) {
-    return new Promise((resolve) => {
-      const video = document.createElement("video");
-      video.preload = "metadata";
-      video.onloadedmetadata = () => {
-        URL.revokeObjectURL(video.src);
-        resolve(video.duration || null);
-      };
-      video.onerror = () => resolve(null);
-      video.src = URL.createObjectURL(file);
-    });
   }
 
   return (

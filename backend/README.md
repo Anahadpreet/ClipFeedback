@@ -1,61 +1,50 @@
-# Video Review Platform — Backend (Step 1: Upload Flow)
+# ClipFeedback backend
 
-This is a working starter for the presigned-upload + streaming flow.
-By the end of setup you'll be able to upload a real video, have it land
-directly in Cloudflare R2 (never touching this server), and stream it
-back in a browser.
+The API uses Express and PostgreSQL. Video files upload directly from the browser to Cloudflare R2 using short-lived signed URLs. The API issues those URLs and stores video metadata; the optional worker creates a 720p playback proxy, a thumbnail sprite, and an audio waveform.
 
-## What's included
-- `POST /api/upload/presign` — generates a temporary URL the browser uses to upload directly to R2
-- `POST /api/upload/complete` — marks the upload as done in the database
-- `GET /api/videos/:id/stream` — returns a signed URL to stream the video
-- `public/test-upload.html` — a plain HTML page to test the whole flow without React
+## Local setup
 
-## Setup steps
+1. Copy `.env.example` to `.env`.
+2. Set `DATABASE_URL`, R2 credentials, and a random `JWT_SECRET` of at least 32 characters. To generate a secret with Node.js, run:
 
-### 1. Cloudflare R2
-1. Sign up at cloudflare.com → go to R2 in the dashboard
-2. Create a bucket, e.g. `video-review-platform`
-3. Go to "Manage R2 API Tokens" → create a token with Object Read & Write
-4. Copy the Account ID, Access Key ID, and Secret Access Key
+   ```sh
+   node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
+   ```
 
-### 2. PostgreSQL (free)
-1. Sign up at supabase.com or neon.tech
-2. Create a new project/database
-3. Copy the connection string (it looks like `postgresql://user:pass@host/db`)
-4. Open the SQL editor and run the contents of `sql/schema.sql`
+3. Run these SQL files, in order, against the database:
+   - `sql/schema.sql`
+   - `sql/002_add_users.sql`
+   - `sql/003_add_review_workflow.sql`
+4. Install dependencies and start the API:
 
-### 3. Configure environment
-```bash
-cp .env.example .env
+   ```sh
+   npm install
+   npm run dev
+   ```
+
+Set `RUN_WORKER=true` in `.env` to process uploads. Run only one worker instance; multiple API instances should leave this disabled except for one dedicated worker instance.
+
+## Production configuration
+
+Configure these values in the hosting provider's secret/environment settings, not in source control:
+
+- `NODE_ENV=production`
+- `DATABASE_URL`
+- `JWT_SECRET` (at least 32 characters)
+- `CORS_ORIGINS` (comma-separated exact frontend origins; no wildcard)
+- `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, and `STORAGE_BUCKET_NAME`
+- `MAX_UPLOAD_BYTES` (defaults to 2 GiB)
+- `RUN_WORKER=true` on exactly one long-lived worker instance
+
+The API exposes `/health/live` and `/health/ready`. Readiness checks the required database tables/columns and the R2 bucket. Configure the R2 bucket's own CORS policy to allow `PUT` from the deployed frontend origin; API CORS settings do not configure R2.
+
+The legacy `public/test-upload.html` file is not served by the API. It is not the supported upload flow; use the React app.
+
+## Checks
+
+```sh
+npm test
+npm start
 ```
 
-### 4. Install and run
-```bash
-npm install
-npm run dev
-```
-
-You should see:
-```
-[db] PostgreSQL connected
-[server] Listening on http://localhost:4000
-```
-
-### 5. Test it
-Open `http://localhost:4000/test-upload.html` in your browser, pick a
-small video file, and click Upload. Watch the log — you'll see the
-presign request, the direct-to-R2 upload, the completion confirmation,
-and then the video will play, streamed back from R2.
-
-## Why this proves the core idea
-- Your Node server's memory/bandwidth is never used to move the video —
-  check your terminal logs during upload, there's no big request hitting
-  `/api` other than the tiny presign/complete calls.
-- The actual PUT of file bytes goes straight from your browser to R2's
-  servers, driven by the presigned URL.
-
-## Next steps (not built yet)
-- Step 3: timestamped comments table + UI pins on a scrubber
-- Step 4: versioning (multiple uploads per project)
-- Swap this test HTML page for a real React frontend
+In the frontend directory, run `npm run build` to validate the production bundle.

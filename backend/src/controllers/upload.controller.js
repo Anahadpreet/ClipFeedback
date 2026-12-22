@@ -1,13 +1,21 @@
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "node:crypto";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { pool } from "../config/db.js";
+import { BUCKET_NAME, r2Client } from "../config/r2.js";
 import { generateUploadUrl, generateStreamUrl } from "../services/presign.service.js";
+import { getAccessibleVideo } from "../services/project-access.service.js";
+import {
+  getUploadMetadataError,
+  MAX_UPLOAD_BYTES,
+  sanitizeFilename,
+} from "../services/upload-validation.service.js";
 
 export async function requestUploadUrl(req, res) {
   try {
-    const { projectId, filename, contentType } = req.body;
-
-    if (!projectId || !filename || !contentType) {
-      return res.status(400).json({ error: "projectId, filename and contentType are required" });
+    const { projectId, filename, contentType, fileSizeBytes } = req.body || {};
+    const validationError = getUploadMetadataError({ filename, contentType, fileSizeBytes });
+    if (!projectId || validationError) {
+      return res.status(400).json({ error: validationError || "projectId is required" });
     }
 
     const own = await pool.query(
@@ -25,18 +33,19 @@ export async function requestUploadUrl(req, res) {
     );
     const nextVersion = versionResult.rows[0].next_version;
 
-    const videoId = uuidv4();
-    const objectKey = `raw/${projectId}/v${nextVersion}/${filename}`;
+    const videoId = randomUUID();
+    const safeFilename = sanitizeFilename(filename);
+    const objectKey = `raw/${projectId}/v${nextVersion}/${videoId}/${safeFilename}`;
 
     const uploadUrl = await generateUploadUrl(objectKey, contentType);
 
     await pool.query(
       `INSERT INTO videos (id, project_id, version_number, filename, object_key, content_type, status)
        VALUES ($1, $2, $3, $4, $5, $6, 'pending')`,
-      [videoId, projectId, nextVersion, filename, objectKey, contentType]
+      [videoId, projectId, nextVersion, safeFilename, objectKey, contentType]
     );
 
-    res.json({ videoId, uploadUrl, objectKey, versionNumber: nextVersion });
+    res.json({ videoId, uploadUrl, objectKey, versionNumber: nextVersion, maxUploadBytes: MAX_UPLOAD_BYTES });
   } catch (err) {
     console.error("[requestUploadUrl]", err);
     res.status(500).json({ error: "Failed to generate upload URL" });
@@ -45,16 +54,46 @@ export async function requestUploadUrl(req, res) {
 
 export async function confirmUpload(req, res) {
   try {
-    const { videoId, sizeBytes, durationSeconds } = req.body;
+    const { videoId } = req.body || {};
+    if (!videoId) return res.status(400).json({ error: "videoId is required" });
+
+    const pending = await pool.query(
+      `SELECT v.object_key, v.content_type
+         FROM videos v
+         JOIN projects p ON p.id = v.project_id
+        WHERE v.id = $1 AND p.owner_id = $2 AND v.status = 'pending'`,
+      [videoId, req.user.id]
+    );
+    if (pending.rowCount === 0) return res.status(404).json({ error: "Pending upload not found" });
+
+    const storedObject = await r2Client.send(new HeadObjectCommand({
+      Bucket: BUCKET_NAME,
+      Key: pending.rows[0].object_key,
+    }));
+    const sizeBytes = storedObject.ContentLength;
+    if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_UPLOAD_BYTES) {
+      await r2Client.send(new DeleteObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: pending.rows[0].object_key,
+      }));
+      return res.status(400).json({ error: "Uploaded video has an invalid size" });
+    }
+    if (storedObject.ContentType !== pending.rows[0].content_type) {
+      await r2Client.send(new DeleteObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: pending.rows[0].object_key,
+      }));
+      return res.status(400).json({ error: "Uploaded video content type does not match the requested type" });
+    }
 
     const result = await pool.query(
       `UPDATE videos v
-          SET status = 'uploaded', size_bytes = $2, duration_seconds = $3,
+          SET status = 'uploaded', size_bytes = $2, duration_seconds = NULL,
               processing_status = 'queued'
          FROM projects p
-        WHERE v.id = $1 AND p.id = v.project_id AND p.owner_id = $4
+        WHERE v.id = $1 AND p.id = v.project_id AND p.owner_id = $3 AND v.status = 'pending'
         RETURNING v.*`,
-      [videoId, sizeBytes || null, durationSeconds || null, req.user.id]
+      [videoId, sizeBytes, req.user.id]
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Video not found" });
@@ -69,9 +108,8 @@ export async function confirmUpload(req, res) {
 
 export async function getStreamUrl(req, res) {
   try {
-    const result = await pool.query("SELECT * FROM videos WHERE id = $1", [req.params.id]);
-    if (result.rowCount === 0) return res.status(404).json({ error: "Video not found" });
-    const v = result.rows[0];
+    const v = await getAccessibleVideo(req.params.id, req.user.id);
+    if (!v || v.status !== "uploaded") return res.status(404).json({ error: "Video not found" });
 
     const originalUrl = await generateStreamUrl(v.object_key);
     const proxyUrl = v.proxy_key ? await generateStreamUrl(v.proxy_key) : null;
@@ -96,14 +134,17 @@ export async function getStreamUrl(req, res) {
     res.status(500).json({ error: "Failed to generate stream URL" });
   }
 }
+
 export async function getVideoStatus(req, res) {
-  const r = await pool.query(
-    "SELECT processing_status, processing_error FROM videos WHERE id = $1",
-    [req.params.id]
-  );
-  if (r.rowCount === 0) return res.status(404).json({ error: "Video not found" });
-  res.json({
-    processingStatus: r.rows[0].processing_status,
-    error: r.rows[0].processing_error,
-  });
+  try {
+    const video = await getAccessibleVideo(req.params.id, req.user.id);
+    if (!video) return res.status(404).json({ error: "Video not found" });
+    res.json({
+      processingStatus: video.processing_status,
+      error: video.processing_error,
+    });
+  } catch (err) {
+    console.error("[getVideoStatus]", err);
+    res.status(500).json({ error: "Failed to fetch video status" });
+  }
 }

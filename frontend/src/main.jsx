@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import "./index.css";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import LandingPage from "./pages/LandingPage.jsx";
@@ -11,8 +11,9 @@ import SignupPage from "./pages/SignupPage.jsx";
 
 function RequireAuth({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <div style={{ padding: 40, color: "var(--text-dim)" }}>Loading...</div>;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   return children;
 }
 

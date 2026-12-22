@@ -8,7 +8,9 @@ export default function DashboardPage() {
   const [projects, setProjects] = useState([]);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [link, setLink] = useState("");
   const navigate = useNavigate();
+  const isEditor = user?.role === "editor";
 
   useEffect(() => {
     api.listProjects().then((r) => setProjects(r.projects)).catch(console.error);
@@ -26,29 +28,46 @@ export default function DashboardPage() {
     }
   }
 
+  function openLink(e) {
+    e.preventDefault();
+    const token = link.trim().split("/review/").pop().split(/[?#]/)[0];
+    if (token) navigate(`/review/${token}`);
+  }
+
   return (
     <div className="dashboard">
       <header>
         <div>
-          <h1>Reel Notes</h1>
+          <h1 style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <img src="/favicon.svg" alt="" width="34" height="34" />
+            ClipFeedback
+          </h1>
           <p className="subtitle">Upload once. Review forever. No re-uploads for feedback.</p>
         </div>
         <div className="account-bar">
-          <span>{user?.email}</span>
+          <span>{user?.email} · {user?.role}</span>
           <button onClick={logout}>Log out</button>
         </div>
       </header>
 
-      <form className="create-form" onSubmit={handleCreate}>
-        <input
-          placeholder="New project name, e.g. Client Wedding Edit"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="submit" disabled={creating || !name.trim()}>
-          {creating ? "Creating..." : "Create project"}
-        </button>
-      </form>
+      {isEditor ? (
+        <form className="create-form" onSubmit={handleCreate}>
+          <input
+            placeholder="New project name, e.g. Client Wedding Edit"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button type="submit" disabled={creating || !name.trim()}>
+            {creating ? "Creating..." : "Create project"}
+          </button>
+        </form>
+      ) : (
+        <form className="create-form" onSubmit={openLink}>
+          <input placeholder="Paste a review link you were sent…" value={link}
+            onChange={(e) => setLink(e.target.value)} />
+          <button type="submit" disabled={!link.trim()}>Open</button>
+        </form>
+      )}
 
       <ul className="project-list">
         {projects.map((p) => (
@@ -57,7 +76,11 @@ export default function DashboardPage() {
             <span className="date">{new Date(p.created_at).toLocaleDateString()}</span>
           </li>
         ))}
-        {projects.length === 0 && <p className="empty">No projects yet — create your first one above.</p>}
+        {projects.length === 0 && (
+          <p className="empty">
+            {isEditor ? "No projects yet — create your first one above." : "Nothing here yet. Paste a review link above."}
+          </p>
+        )}
       </ul>
 
       <style>{`
